@@ -42,7 +42,7 @@ is listed in `.gitignore`.
 ## Use of external resources
 
 A large language model (Claude, by Anthropic) was used in preparing this
-project, with my instructor's permission. It helped choose the CalEnviroScreen
+project. It helped choose the CalEnviroScreen
 4.0 dataset and refine the research question, and it drafted my project
 proposal, which I revised. It wrote the R code that downloads and prepares the
 data, fits and compares the regression models, and makes the tables and
