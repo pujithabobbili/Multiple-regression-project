@@ -1,0 +1,639 @@
+---
+title: "Fine-Particle Pollution, Poverty, and Asthma Emergency Visits in California Census Tracts"
+author: "Pujitha Bobbili"
+date: today
+date-format: long
+format:
+  pdf:
+    pdf-engine: pdflatex
+    documentclass: article
+    geometry: margin=0.9in
+    fontsize: 10pt
+    number-sections: true
+    toc: false
+    fig-pos: "htbp"
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \usepackage{float}
+        \usepackage{caption}
+        \captionsetup{font=small, labelfont=bf}
+        \captionsetup[figure]{skip=5pt}
+        \renewcommand{\topfraction}{0.9}
+        \renewcommand{\bottomfraction}{0.8}
+        \renewcommand{\textfraction}{0.1}
+        \renewcommand{\floatpagefraction}{0.8}
+bibliography: references.bib
+link-citations: true
+---
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(
+  echo = FALSE, message = FALSE, warning = FALSE,
+  fig.align = "center", fig.pos = "htbp", out.extra = ""
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(ggplot2)
+  library(knitr)
+  library(kableExtra)
+  library(patchwork)
+})
+
+source(file.path("..", "R", "03-fit-models.R"))
+
+processed <- readRDS(file.path("..", "data", "processed", "ces.rds"))
+all_tracts <- processed$all_tracts
+ces <- processed$analysis
+
+fits <- fit_candidate_models(ces)
+final <- fits$final
+final_tab <- coef_table(final, cluster = ~county)
+pm_row <- final_tab[final_tab$term == "pm25", ]
+pov_row <- final_tab[final_tab$term == "log(poverty)", ]
+
+# PM2.5 alone, without poverty, for comparison.
+pm_only <- lm(log(asthma) ~ pm25, data = ces)
+pm_only_tab <- coef_table(pm_only, cluster = ~county)
+pm_only_row <- pm_only_tab[pm_only_tab$term == "pm25", ]
+
+# Interaction model, tested with usual and clustered standard errors.
+int_anova <- anova(final, fits$interaction)
+int_tab <- coef_table(fits$interaction, cluster = ~county)
+int_row <- int_tab[int_tab$term == "pm25:log(poverty)", ]
+
+n_all <- nrow(all_tracts)
+n_used <- nrow(ces)
+n_dropped <- n_all - n_used
+miss_asthma <- sum(is.na(all_tracts$asthma))
+miss_poverty <- sum(is.na(all_tracts$poverty))
+dropped_pop <- all_tracts$population[!(all_tracts$tract %in% ces$tract)]
+n_counties <- dplyr::n_distinct(ces$county)
+
+cor_pm_pov <- cor(ces$pm25, ces$poverty)
+# Share of each variable's variation that lies between counties.
+between_share <- function(y) summary(lm(y ~ county, data = ces))$r.squared
+share_pm <- between_share(ces$pm25)
+share_asthma <- between_share(log(ces$asthma))
+
+q_pm <- quantile(ces$pm25, c(0.25, 0.75))
+q_pov <- quantile(ces$poverty, c(0.25, 0.75))
+pov_iqr_pct <- 100 * ((q_pov[2] / q_pov[1])^pov_row$estimate - 1)
+pm_iqr_pct <- pct_change(pm_row$estimate, diff(q_pm))
+
+se_ratio <- pm_row$cluster_se / pm_row$usual_se
+max_cooks <- max(cooks.distance(final))
+resid_final <- resid(final)
+# Residual spread within tenths of the fitted values (constant-variance check).
+sd_by_fitted <- tapply(resid_final, dplyr::ntile(fitted(final), 10), sd)
+bp_p <- lmtest::bptest(final)$p.value
+# Linearity in PM2.5: a squared term, and mean residuals within tenths of PM2.5.
+quad_pm <- lm(log(asthma) ~ pm25 + I(pm25^2) + log(poverty), data = ces)
+quad_pm_p <- summary(quad_pm)$coefficients["I(pm25^2)", "Pr(>|t|)"]
+binned_pm <- binned_residuals(final, ces$pm25)
+county_pm <- ces %>% group_by(county) %>% summarise(pm = mean(pm25), .groups = "drop")
+pct_high_pm <- 100 * mean(ces$pm25 > 11)
+pm_unit <- expression(PM[2.5] ~ (mu * g / m^3))
+skew <- mean(((resid_final - mean(resid_final)) / sd(resid_final))^3)
+
+theme_set(theme_minimal(base_size = 10))
+theme_update(
+  panel.grid.minor = element_blank(),
+  plot.title = element_text(size = 10, face = "bold")
+)
+
+fmt <- function(x, digits = 2) formatC(x, format = "f", digits = digits, big.mark = ",")
+pfmt <- function(p) if (p < 0.001) "< 0.001" else paste("=", fmt(p, 3))
+```
+
+The code used to download, prepare, and analyze the data is available at
+<https://github.com/pujithabobbili/paper2-asthma-pm25>.
+
+# Abstract {.unnumbered}
+
+Air pollution and poverty often affect the same California neighborhoods, so
+it is hard to tell how much each one is linked to asthma. Using CalEnviroScreen
+4.0 data for `r fmt(n_used, 0)` census tracts [@oehha2021data], I fitted a
+multiple regression of the log asthma emergency department (ED) visit rate on
+fine-particle pollution (PM2.5) and the log of the poverty rate. Doubling a
+tract's poverty rate was associated with about
+`r fmt(pct_change(pov_row$estimate, log(2)), 0)`% more asthma ED visits, while
+each extra microgram per cubic meter of PM2.5 was associated with only about
+`r fmt(pct_change(pm_row$estimate), 1)`% more, an estimate that was not
+distinguishable from zero once tracts in the same county were allowed to share
+conditions (95% confidence interval
+`r fmt(pct_change(pm_row$conf_low), 1)`% to
+`r fmt(pct_change(pm_row$conf_high), 1)`%). The data also gave no reliable
+evidence that the PM2.5 association differs between poorer and wealthier
+tracts. Across California, poverty is much more closely tied to asthma ED
+visits than long-term PM2.5 levels are, and comparisons between neighborhoods
+alone give weak evidence about the separate role of PM2.5.
+
+# Introduction
+
+Asthma sends many Californians to the emergency department each year, and the
+burden is not shared equally across neighborhoods. Two explanations come up
+again and again: some neighborhoods breathe dirtier air, and some neighborhoods
+are poorer. The two often go together, which makes it hard to say how much of
+the extra asthma in a neighborhood goes with its air and how much goes with its
+poverty. The answer matters because California uses CalEnviroScreen, the data
+used here, to decide which communities receive money to reduce pollution
+[@august2021calenviroscreen].
+
+There is good evidence that short-term rises in fine particles (PM2.5) are
+followed by more asthma ED visits. Meta-analyses of studies that follow one
+city over many days find small but consistent increases in asthma visits on
+high-pollution days [@zheng2015association; @orellano2017effect]. Poverty is
+also linked to worse asthma control, through crowded or poor housing, stress,
+and less regular medical care [@kopel2014social]. Earlier work with
+CalEnviroScreen showed that pollution and social disadvantage pile up in the
+same parts of the state [@cushing2015racial]. What is less clear is how strong
+the link between long-term PM2.5 and asthma ED visits is when neighborhoods are
+compared across the whole state and poverty is taken into account.
+
+This paper asks two questions. First, do California census tracts with higher
+PM2.5 have higher asthma ED visit rates when their poverty levels are similar?
+Second, is that association stronger in poorer tracts? I fitted multiple linear
+regression models to `r fmt(n_used, 0)` tracts, with the log of the asthma ED
+visit rate as the response and PM2.5 and poverty as predictors, and I compared
+this model with one that lets the PM2.5 association change with poverty.
+Because tracts in the same county share air basins and health care systems, I
+also measured uncertainty in a way that allows for that.
+
+Poverty turned out to be by far the stronger predictor: doubling a tract's
+poverty rate went with about `r fmt(pct_change(pov_row$estimate, log(2)), 0)`%
+more asthma visits. On its own, PM2.5 seems strongly linked to asthma, but most
+of that link disappears once poverty is included, and the remaining association
+of about `r fmt(pct_change(pm_row$estimate), 1)`% per microgram is not clearly
+different from zero. These results do not show that PM2.5 is harmless; they
+show that neighborhood-level comparisons like this one cannot separate its role
+from the many things that differ between counties. @sec-data describes the
+data, @sec-methods explains the models and checks, @sec-results presents the
+results, and @sec-discussion discusses limits and next steps.
+
+# Data {#sec-data}
+
+## Source and observational units
+
+The data come from CalEnviroScreen 4.0, released in October 2021 by
+California's Office of Environmental Health Hazard Assessment (OEHHA)
+[@august2021calenviroscreen]. I downloaded the results spreadsheet from the
+California Open Data Portal [@oehha2021data]. Each row is one 2010 census
+tract, a small area that usually holds a few thousand people; the file has
+`r fmt(n_all, 0)` tracts in `r n_counties` counties. CalEnviroScreen combines
+data from many state and federal sources into one score per tract. I use three
+of its indicators and the county each tract belongs to.
+
+## Variables
+
+- **Asthma** (response): the age-adjusted rate of asthma ED visits per 10,000
+  people. Age adjustment makes tracts with older or younger populations
+  comparable. In CalEnviroScreen 4.0 this indicator averages visits over
+  2015--2017 [@august2021calenviroscreen].
+- **PM2.5** (main predictor): the annual mean concentration of fine particles
+  in micrograms per cubic meter ($\mu$g/m$^3$), averaged over 2015--2017. OEHHA
+  estimates it from air monitors combined with satellite data, so tracts far
+  from a monitor carry more measurement error.
+- **Poverty** (adjustment variable): the percent of people living below twice
+  the federal poverty level, from the American Community Survey 2015--2019
+  estimates. Survey estimates are less precise in tracts with few people.
+- **County**: used to group tracts when measuring uncertainty
+  (@sec-methods).
+
+Because all three indicators are averages over several years, the analysis
+compares neighborhoods with each other; it does not follow how visits change
+when pollution changes from day to day.
+
+## Missing data and data characteristics
+
+Asthma rates are missing for `r miss_asthma` tracts and poverty for
+`r miss_poverty` tracts; PM2.5 has no missing values. Removing tracts with any
+missing value leaves `r fmt(n_used, 0)` tracts. The `r n_dropped` removed tracts
+are mostly tracts with very few residents (median population
+`r fmt(median(dropped_pop), 0)`), where OEHHA does not report rates, so their
+removal is unlikely to change the results. No asthma rate is zero, so the log
+of every rate exists.
+
+@tbl-summary summarizes the three variables. Asthma ED rates vary widely and
+have a long upper tail: a few tracts have rates several times the median
+(@fig-distributions). Poverty is also right-skewed. PM2.5 and poverty are only
+modestly correlated across tracts (r = `r fmt(cor_pm_pov, 2)`), so the two can
+be separated to some degree. PM2.5 has two peaks (@fig-distributions). The highest county averages are in
+the southern Central Valley (Kings, Tulare, Kern, and Fresno), and
+`r fmt(pct_high_pm, 0)`% of tracts, most of them in Los Angeles, Orange, San
+Bernardino, and Riverside counties and the Central Valley, have more than
+11 $\mu$g/m$^3$; the lowest values are in rural northern counties. This shows a
+key feature of PM2.5: it changes slowly over space, and `r fmt(100 * share_pm, 0)`% of its variation across tracts lies
+between counties, compared with `r fmt(100 * share_asthma, 0)`% for log asthma.
+@fig-scatter shows the raw relationships.
+
+```{r}
+#| label: tbl-summary
+#| tbl-cap: "Summary statistics for the 7,960 census tracts used in the analysis. Asthma is age-adjusted emergency department visits per 10,000 people; PM2.5 is the annual mean in micrograms per cubic meter; poverty is the percent of people below twice the federal poverty level. Asthma and poverty are right-skewed, with means above their medians."
+describe <- function(x, label, digits = 1) {
+  q <- quantile(x, c(0.25, 0.5, 0.75))
+  data.frame(
+    Variable = label,
+    Mean = fmt(mean(x), digits), SD = fmt(sd(x), digits),
+    Min = fmt(min(x), digits), Q1 = fmt(q[[1]], digits),
+    Median = fmt(q[[2]], digits), Q3 = fmt(q[[3]], digits),
+    Max = fmt(max(x), digits)
+  )
+}
+
+summary_table <- bind_rows(
+  describe(ces$asthma, "Asthma ED visits per 10,000"),
+  describe(ces$pm25, "PM2.5 (micrograms per cubic meter)", 2),
+  describe(ces$poverty, "Poverty (%)")
+)
+
+kable(summary_table, booktabs = TRUE, row.names = FALSE,
+      align = c("l", rep("r", 7))) %>%
+  kable_styling(latex_options = c("hold_position"), font_size = 9)
+```
+
+```{r}
+#| label: fig-distributions
+#| fig-width: 6.6
+#| fig-height: 2.2
+#| fig-cap: "Distributions of the asthma ED visit rate, PM2.5, and poverty across 7,960 tracts. The asthma rate has a long right tail, which is why the models use its logarithm; poverty is also right-skewed, and PM2.5 has two peaks, a low one mostly in rural and coastal areas and a high one mostly in the Los Angeles basin and the Central Valley."
+h <- function(var, label) {
+  ggplot(ces, aes(.data[[var]])) +
+    geom_histogram(bins = 45, fill = "grey35", colour = NA) +
+    labs(x = label, y = "Tracts")
+}
+h("asthma", "Asthma ED visits per 10,000") +
+  h("pm25", pm_unit) +
+  h("poverty", "Poverty (%)")
+```
+
+```{r}
+#| label: fig-scatter
+#| fig-width: 6.6
+#| fig-height: 2.8
+#| fig-cap: "Log asthma ED visit rate against PM2.5 (left) and against poverty on a log scale (right), one point per tract, with a smoothed trend in blue. Asthma rises steadily with poverty, while its relationship with PM2.5 is uneven, first falling and then rising, before poverty is taken into account."
+s1 <- ggplot(ces, aes(pm25, log(asthma))) +
+  geom_point(alpha = 0.08, size = 0.4, colour = "grey25") +
+  geom_smooth(method = "loess", se = FALSE, colour = "#2166AC", linewidth = 0.8) +
+  labs(x = pm_unit, y = "log(asthma rate)")
+s2 <- ggplot(ces, aes(poverty, log(asthma))) +
+  geom_point(alpha = 0.08, size = 0.4, colour = "grey25") +
+  geom_smooth(method = "loess", se = FALSE, colour = "#2166AC", linewidth = 0.8) +
+  scale_x_log10() +
+  labs(x = "Poverty (%, log scale)", y = "log(asthma rate)")
+s1 + s2
+```
+
+## Additional and alternative data
+
+Daily ED visit counts linked to daily PM2.5 readings would show whether visits
+rise on high-pollution days, which avoids comparing very different
+neighborhoods. Monitor data from the California Air Resources Board or the U.S.
+Environmental Protection Agency could replace modeled PM2.5 where monitors
+exist. Survey data on smoking, health insurance, and housing quality, for
+example from the California Health Interview Survey, would help explain why
+poverty is linked to asthma. CalEnviroScreen itself also includes other
+pollution measures, such as diesel particulate matter and traffic, and a
+demographic profile for each tract.
+
+# Methods {#sec-methods}
+
+## The model
+
+For tract $i = 1, \dots, n$ with $n = `r fmt(n_used, 0)`$, let $Y_i$ be the
+asthma ED visit rate, $x_i$ the PM2.5 concentration, and $z_i$ the poverty
+percentage. The final model is
+
+$$\log(Y_i) = \beta_0 + \beta_1 x_i + \beta_2 \log(z_i) + \varepsilon_i,
+  \qquad \varepsilon_i \sim N(0, \sigma^2).$$
+
+$\beta_0$ is the intercept. $\beta_1$ is the expected change in
+$\log(Y_i)$ for a 1 $\mu$g/m$^3$ increase in PM2.5 when poverty is held fixed; on the
+original scale, each extra $\mu$g/m$^3$ multiplies the expected asthma rate by
+$e^{\beta_1}$, a change of $100(e^{\beta_1} - 1)$ percent. $\beta_2$ is an
+elasticity: a 1% increase in poverty goes with about a $\beta_2$% increase in
+the asthma rate, and doubling poverty multiplies the rate by $2^{\beta_2}$.
+$\varepsilon_i$ is the part of tract $i$'s log asthma rate that the model does
+not explain, assumed to average zero with constant variance $\sigma^2$. I
+estimated $\beta_0$, $\beta_1$, and $\beta_2$ by ordinary least squares, giving
+estimates $\hat\beta_0$, $\hat\beta_1$, and $\hat\beta_2$.
+
+The model goes beyond simple linear regression in two ways. It has two
+predictors, so $\beta_1$ compares tracts with the same poverty level, and it
+uses logarithms: the log of the asthma rate because of its long right tail, and
+the log of poverty for the reason given in @sec-selection.
+
+## Model selection {#sec-selection}
+
+I compared three candidate models (@tbl-models). The *proposal* model uses
+poverty without a log, as in my project proposal. The *final* model logs
+poverty. The *interaction* model adds a term $\beta_3\, x_i \log(z_i)$ to the
+final model, which lets the PM2.5 association change with poverty and answers
+the second research question.
+
+The proposal model fits the shape of the poverty relationship poorly. Its
+residuals run below zero for the poorest and richest tracts and above zero in
+between (@fig-diagnostics, bottom), and logging poverty removes most of that
+pattern. The final model also has a higher adjusted $R^2$ and a lower AIC.
+Adjusted $R^2$ is the share of variation explained, with a penalty for extra
+terms; AIC compares fit and complexity, and lower is better.
+
+The interaction model improves the fit only slightly. An $F$-test of the
+interaction term gives $p$ `r pfmt(int_anova[2, "Pr(>F)"])` with the usual
+standard errors, but the test that allows for county grouping
+(@sec-inference) gives $p$ `r pfmt(int_row$cluster_p)`. Because the evidence
+for the interaction disappears once grouping is accounted for, and the gain in
+adjusted $R^2$ is tiny, I kept the simpler final model.
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Comparison of the three candidate models. All use the log asthma rate as the response. Logging poverty raises adjusted R-squared and lowers AIC; adding the interaction changes neither much, and its p-value with county-clustered standard errors is large, so the final model is the one without the interaction."
+models_table <- data.frame(
+  Model = c("Proposal: PM2.5 + poverty", "Final: PM2.5 + log(poverty)",
+            "Interaction: final + PM2.5 x log(poverty)"),
+  `Adjusted R2` = fmt(sapply(fits, function(m) summary(m)$adj.r.squared), 3),
+  AIC = fmt(sapply(fits, AIC), 0),
+  `Interaction p (clustered)` = c("", "", fmt(int_row$cluster_p, 2)),
+  check.names = FALSE
+)
+kable(models_table, booktabs = TRUE, row.names = FALSE,
+      align = c("l", "r", "r", "r")) %>%
+  kable_styling(latex_options = c("hold_position"), font_size = 9)
+```
+
+## Inference and hypothesis test {#sec-inference}
+
+The main question is answered by testing $H_0\colon \beta_1 = 0$ against
+$H_1\colon \beta_1 \neq 0$ with the statistic
+$t = \hat\beta_1 / \text{SE}(\hat\beta_1)$, where $\text{SE}(\hat\beta_1)$ is the
+standard error of the estimated slope. The usual standard error assumes that
+every tract's error is independent of every other's. That is not realistic
+here: tracts in the same county share an air basin, weather, hospitals, and
+reporting practices, and `r fmt(100 * share_pm, 0)`% of the variation in PM2.5
+is between counties. I therefore used standard errors clustered by county
+[@cameron2015practitioner; @zeileis2020sandwich]. These allow errors to be
+correlated within a county and to have unequal variances, and treat the
+`r n_counties` counties, rather than the `r fmt(n_used, 0)` tracts, as the
+independent pieces of information. I report 95% confidence intervals built from
+these standard errors and convert them to percent changes.
+
+## Assumptions and diagnostics
+
+@fig-diagnostics shows the checks for the final model.
+
+**Linearity.** After logging poverty, the mean residual within each tenth of
+poverty stays close to zero, and the residuals show no clear curve against
+fitted values. For PM2.5, a squared term adds nothing ($p$
+`r pfmt(quad_pm_p)`), so a straight-line term is reasonable. The mean residuals
+do jump between neighboring tenths of PM2.5 (from
+`r fmt(min(binned_pm$mean_resid), 2)` to `r fmt(max(binned_pm$mean_resid), 2)`),
+because tracts in the same region share conditions the model does not include.
+This is the same dependence discussed under independence.
+
+**Independence.** This assumption fails within counties, as described above.
+The clustered standard errors are `r fmt(se_ratio, 1)` times larger than the
+usual ones for PM2.5, which shows how much the usual ones understate the
+uncertainty.
+
+**Constant variance.** The spread of residuals is fairly even: the residual
+standard deviation stays between `r fmt(min(sd_by_fitted), 2)` and
+`r fmt(max(sd_by_fitted), 2)` across tenths of the fitted values. A
+Breusch--Pagan test [@breusch1979simple] still detects some unequal variance
+($p$ `r pfmt(bp_p)`),
+which is expected with this many tracts. The clustered standard errors do not
+rely on this assumption.
+
+**Normality.** The residual histogram is close to symmetric (skewness
+`r fmt(skew, 2)`) with somewhat heavy tails. With this many tracts, the
+confidence intervals do not depend much on normality.
+
+**Influence.** The largest Cook's distance is `r fmt(max_cooks, 3)`, far below
+1, so no single tract drives the fit.
+
+```{r}
+#| label: fig-diagnostics
+#| fig-width: 6.6
+#| fig-height: 4.2
+#| fig-cap: "Diagnostics. Top left: residuals of the final model against fitted values show no clear curve. Top right: the residual histogram is roughly symmetric. Bottom: mean residual within each tenth of the poverty distribution. The proposal model (poverty not logged) misses the shape of the poverty relationship, while the final model (log poverty) stays close to zero."
+d1 <- ggplot(data.frame(f = fitted(final), r = resid_final), aes(f, r)) +
+  geom_point(alpha = 0.08, size = 0.4, colour = "grey25") +
+  geom_hline(yintercept = 0, colour = "#B2182B", linewidth = 0.5) +
+  labs(x = "Fitted log(asthma rate)", y = "Residual", title = "Residuals vs fitted")
+d2 <- ggplot(data.frame(r = resid_final), aes(r)) +
+  geom_histogram(bins = 50, fill = "grey35", colour = NA) +
+  labs(x = "Residual", y = "Tracts", title = "Histogram of residuals")
+binned <- bind_rows(
+  binned_residuals(fits$proposal, ces$poverty) %>% mutate(Model = "Proposal (poverty)"),
+  binned_residuals(final, ces$poverty) %>% mutate(Model = "Final (log poverty)")
+)
+d3 <- ggplot(binned, aes(mean_x, mean_resid, colour = Model, shape = Model)) +
+  geom_hline(yintercept = 0, linetype = "dotted", colour = "grey50") +
+  geom_line(linewidth = 0.6) +
+  geom_point(size = 1.6) +
+  scale_colour_manual(values = c("Proposal (poverty)" = "#B2182B",
+                                 "Final (log poverty)" = "#2166AC")) +
+  labs(x = "Mean poverty within each tenth of tracts (%)", y = "Mean residual",
+       title = "Residual pattern across poverty", colour = NULL, shape = NULL) +
+  theme(legend.position = "bottom")
+(d1 + d2) / d3
+```
+
+## Limitations
+
+The data describe tracts, not people, so the results cannot be read as the
+effect of PM2.5 on any individual's asthma [@robinson1950ecological]. The
+design is cross-sectional and observational: tracts with more PM2.5 also differ
+in climate, housing, smoking, and access to care, and the model adjusts only
+for poverty. PM2.5 and poverty are both estimated with error, which tends to
+weaken estimated associations. Finally, clustering by county allows for
+dependence within counties but not between neighboring counties.
+
+## Software
+
+The analysis was done in R [@rcore2024]. I used `readxl` to read the data
+[@wickham2023readxl], `dplyr` for data handling [@wickham2023dplyr], and
+`ggplot2` [@wickham2016ggplot2] with `patchwork` [@pedersen2024patchwork] for
+figures. Clustered standard errors came from `sandwich`
+[@zeileis2004sandwich; @zeileis2020sandwich], and the Breusch--Pagan test from
+`lmtest` [@zeileis2002lmtest]. The report was written in Quarto
+[@allaire2022quarto] with `knitr` [@xie2023knitr] and `kableExtra`
+[@zhu2024kableextra]. Models were fitted with `lm` in R's `stats` package.
+
+# Results {#sec-results}
+
+## The fitted model
+
+The fitted final model is
+
+$$\widehat{\log(Y_i)} = `r fmt(coef(final)[1], 3)` +
+  `r fmt(pm_row$estimate, 4)`\, x_i + `r fmt(pov_row$estimate, 3)` \log(z_i),$$
+
+and @tbl-final gives the estimates with county-clustered standard errors. The
+model explains `r fmt(100 * summary(final)$r.squared, 0)`% of the variation in
+log asthma rates across tracts.
+
+```{r}
+#| label: tbl-final
+#| tbl-cap: "Final model for the log asthma ED visit rate, with county-clustered standard errors, p-values, and 95% confidence intervals. The last column turns each coefficient into a percent change in the asthma rate: per 1 micrograms per cubic meter of PM2.5, and per doubling of the poverty rate. Poverty is strongly associated with asthma ED visits; PM2.5 is not distinguishable from zero."
+final_table <- data.frame(
+  Term = c("Intercept", "PM2.5", "log(poverty)"),
+  Estimate = fmt(final_tab$estimate, 4),
+  `Std. error` = fmt(final_tab$cluster_se, 4),
+  `p-value` = sapply(final_tab$cluster_p, function(p) if (p < 0.001) "< 0.001" else fmt(p, 3)),
+  `95% CI` = paste(fmt(final_tab$conf_low, 4), "to", fmt(final_tab$conf_high, 4)),
+  `Percent change (95% CI)` = c(
+    "",
+    sprintf("%s%% (%s%% to %s%%)", fmt(pct_change(pm_row$estimate), 1),
+            fmt(pct_change(pm_row$conf_low), 1), fmt(pct_change(pm_row$conf_high), 1)),
+    sprintf("%s%% (%s%% to %s%%)", fmt(pct_change(pov_row$estimate, log(2)), 0),
+            fmt(pct_change(pov_row$conf_low, log(2)), 0),
+            fmt(pct_change(pov_row$conf_high, log(2)), 0))
+  ),
+  check.names = FALSE
+)
+kable(final_table, booktabs = TRUE, row.names = FALSE,
+      align = c("l", "r", "r", "r", "r", "r")) %>%
+  kable_styling(latex_options = c("hold_position"), font_size = 8.5)
+```
+
+**Poverty.** The poverty coefficient is $\hat\beta_2 = `r fmt(pov_row$estimate, 3)`$:
+doubling a tract's poverty rate goes with about
+`r fmt(pct_change(pov_row$estimate, log(2)), 0)`% more asthma ED visits (95% CI
+`r fmt(pct_change(pov_row$conf_low, log(2)), 0)`% to
+`r fmt(pct_change(pov_row$conf_high, log(2)), 0)`%). Moving from a tract at the
+25th percentile of poverty (`r fmt(q_pov[1], 1)`%) to one at the 75th
+(`r fmt(q_pov[2], 1)`%) goes with about `r fmt(pov_iqr_pct, 0)`% more visits.
+
+**PM2.5.** For tracts with the same poverty level, each extra $\mu$g/m$^3$ of PM2.5 goes
+with about `r fmt(pct_change(pm_row$estimate), 1)`% more asthma ED visits. The
+95% confidence interval runs from `r fmt(pct_change(pm_row$conf_low), 1)`% to
+`r fmt(pct_change(pm_row$conf_high), 1)`%, and the test of
+$H_0\colon \beta_1 = 0$ gives $t = `r fmt(pm_row$cluster_t, 2)`$ and
+$p$ `r pfmt(pm_row$cluster_p)`, so I cannot reject $H_0$. Even taken at face
+value, the estimate is small: moving from the 25th to the 75th percentile of
+PM2.5 (`r fmt(q_pm[1], 1)` to `r fmt(q_pm[2], 1)` $\mu$g/m$^3$) goes with about
+`r fmt(pm_iqr_pct, 1)`% more visits.
+
+## How poverty and grouping change the PM2.5 estimate
+
+@fig-pm shows how the answer to the first research question depends on two
+choices. Without poverty in the model, each $\mu$g/m$^3$ of PM2.5 goes with about
+`r fmt(pct_change(pm_only_row$estimate), 1)`% more asthma visits. Adding
+poverty cuts this to `r fmt(pct_change(pm_row$estimate), 1)`%, so most of the
+raw PM2.5 association goes along with poverty. With the usual standard errors,
+the remaining association still looks clearly positive ($p$
+`r pfmt(pm_row$usual_p)`). Once tracts in the same county are allowed to share
+conditions, the interval becomes about `r fmt(se_ratio, 0)` times wider and
+includes zero. Because PM2.5 varies mostly between counties, the data contain
+far less independent information about it than the number of tracts suggests.
+
+```{r}
+#| label: fig-pm
+#| fig-width: 6.2
+#| fig-height: 2.2
+#| fig-cap: "Estimated percent change in the asthma ED visit rate per 1 micrograms per cubic meter of PM2.5, with 95% confidence intervals, for the model without poverty and the final model, using usual and county-clustered standard errors. Adding poverty shrinks the estimate, and clustering widens the interval so that it includes zero (dashed line)."
+pm_plot <- bind_rows(
+  data.frame(model = "PM2.5 only", se = c("Usual", "Clustered by county"),
+             est = pm_only_row$estimate,
+             s = c(pm_only_row$usual_se, pm_only_row$cluster_se)),
+  data.frame(model = "PM2.5 + log(poverty)", se = c("Usual", "Clustered by county"),
+             est = pm_row$estimate,
+             s = c(pm_row$usual_se, pm_row$cluster_se))
+) %>%
+  mutate(
+    t_crit = qt(0.975, df.residual(final)),
+    pct = pct_change(est), lo = pct_change(est - t_crit * s),
+    hi = pct_change(est + t_crit * s),
+    label = factor(paste0(model, "\n", se),
+                   levels = rev(paste0(rep(c("PM2.5 only", "PM2.5 + log(poverty)"), each = 2),
+                                       "\n", c("Usual", "Clustered by county"))))
+  )
+ggplot(pm_plot, aes(pct, label)) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_errorbarh(aes(xmin = lo, xmax = hi), height = 0.2, colour = "#2166AC") +
+  geom_point(size = 2, colour = "#2166AC") +
+  labs(x = expression("Percent change in asthma ED rate per 1" ~ mu * g / m^3 ~ "of" ~ PM[2.5]), y = NULL)
+```
+
+## Does the PM2.5 association depend on poverty?
+
+In the interaction model, the interaction coefficient is
+`r fmt(int_row$estimate, 4)`, with a county-clustered $p$-value of
+`r fmt(int_row$cluster_p, 2)`. The data therefore give no reliable evidence
+that the PM2.5 association is stronger in poorer tracts. When poverty is not
+logged, as in the proposal model, the interaction even has the opposite sign,
+another indication that it is not a stable feature of these data.
+
+# Discussion {#sec-discussion}
+
+This paper used CalEnviroScreen 4.0 to ask whether California census tracts
+with more fine-particle pollution have higher asthma ED visit rates when
+poverty is similar, and whether that link is stronger in poorer tracts. A
+multiple regression on the log scale showed that poverty is strongly linked to
+asthma ED visits: doubling poverty goes with about
+`r fmt(pct_change(pov_row$estimate, log(2)), 0)`% more visits. Once poverty was
+included, the PM2.5 association was small, about
+`r fmt(pct_change(pm_row$estimate), 1)`% per $\mu$g/m$^3$, and not distinguishable from
+zero after allowing for shared conditions within counties. I found no reliable
+evidence that the association differs by poverty.
+
+These findings do not mean that PM2.5 has no effect on asthma. Studies that
+follow the same places over many days find that asthma visits rise after
+high-pollution days [@zheng2015association; @orellano2017effect], and that
+design avoids many of the differences between places that affect this one.
+What these results show is that a statewide comparison of neighborhoods cannot
+separate the role of long-term PM2.5 from everything else that differs between
+counties. For deciding where to spend money, the strong and consistent link
+with poverty suggests that tracts with high poverty should remain a priority,
+in line with how CalEnviroScreen already combines pollution and population
+measures [@august2021calenviroscreen; @cushing2015racial].
+
+The study has several weaknesses. It uses area averages, so it says nothing
+about individual people [@robinson1950ecological]. It adjusts only for poverty,
+and other differences between tracts, such as climate, smoking, housing, and
+insurance coverage, may explain part of the results. PM2.5 is modeled rather
+than measured in most tracts, which adds error. Clustering by county does not
+account for dependence between neighboring counties, and with
+`r n_counties` counties of very different sizes, the clustered standard errors
+are themselves somewhat uncertain.
+
+Several extensions could address these weaknesses. Adding county indicators
+would compare tracts only within the same county, which removes broad regional
+differences, although PM2.5 varies little within most counties. Adding other
+CalEnviroScreen measures, such as diesel particulate matter, traffic, and
+education, would show whether other pollution sources matter more than PM2.5.
+Spatial regression models could handle dependence between nearby tracts more
+directly. The strongest next step would be daily data linking asthma ED visits
+to daily PM2.5, which is the design used in the studies that find clear
+short-term effects.
+
+# Statement on the use of LLM-based tools {.unnumbered}
+
+I used Claude, an LLM-based assistant from Anthropic, throughout this project.
+Claude helped me choose the dataset and research question and drafted my
+project proposal, which I then revised. For this report, Claude wrote the R
+code that downloads and prepares the data, fits and compares the models, and
+makes the tables and figures, and it wrote the first draft of every section of
+the text. I reviewed the code, ran it myself, checked the results, and edited
+the text. The analysis choices, such as logging poverty and clustering standard
+errors by county, came from Claude's analysis of the data and were checked by
+me. I am responsible for the final content.
+
+\newpage
+
+# References {.unnumbered}
+
+```{=latex}
+% Smaller type and tighter spacing so the reference list fits on one page.
+\small
+\ifdefined\CSLReferences
+  \let\origCSLReferences\CSLReferences
+  \renewcommand{\CSLReferences}[2]{\origCSLReferences{#1}{0.25}}
+\fi
+```
+
+::: {#refs}
+:::
