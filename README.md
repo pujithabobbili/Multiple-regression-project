@@ -41,31 +41,27 @@ is listed in `.gitignore`.
 
 ## Use of external resources
 
-I used Claude, an LLM-based assistant from Anthropic, throughout this project,
-with my instructor's permission. In detail:
-
-- **Dataset and question:** Claude suggested CalEnviroScreen 4.0 and the
-  research question, and drafted my project proposal, which I revised.
-- **Code:** Claude wrote all of the R code in this repository (download,
-  data preparation, model fitting, tables, and figures). I reviewed it and ran
-  it myself.
-- **Analysis choices:** Claude ran the diagnostics and proposed the main
-  analysis choices, including logging poverty and clustering standard errors
-  by county. I checked these against the results.
-- **Report text:** Claude wrote the first draft of every section of the
-  report. I reviewed and edited it.
-- **References:** Claude found the references, and the citation details were
-  checked against the published records.
-
-The report ends with the same statement. No other external tools or
-collaborators contributed. I am responsible for the final content.
+A large language model (Claude, by Anthropic) was used in preparing this
+project, with my instructor's permission. It helped choose the CalEnviroScreen
+4.0 dataset and refine the research question, and it drafted my project
+proposal, which I revised. It wrote the R code that downloads and prepares the
+data, fits and compares the regression models, and makes the tables and
+figures; I reviewed this code and ran it myself. It also ran the model checks
+that led to logging poverty and clustering standard errors by county, and it
+drafted every section of the report, which I reviewed and edited, along with
+formatting the tables and figures and proofreading. Every number in the report
+is computed directly from the fitted models when the report is rendered, not
+typed in by hand, and the references were checked against the published
+records. I am responsible for the accuracy, interpretation, and final
+presentation of the submitted work. No other external tools or collaborators
+contributed.
 
 ## Repository structure
 
 ```
-paper2-asthma-pm25/
+multiple-regression-project/
 ├── README.md                    This file
-├── paper2-asthma-pm25.Rproj     RStudio project file
+├── multiple-regression-project.Rproj     RStudio project file
 ├── run-all.R                    Runs the full pipeline end to end
 ├── .gitignore                   Excludes data/ and render artifacts
 ├── R/
@@ -83,7 +79,7 @@ paper2-asthma-pm25/
 
 ## Reproducing the analysis
 
-Open `paper2-asthma-pm25.Rproj` in RStudio (or set the working directory to the
+Open `multiple-regression-project.Rproj` in RStudio (or set the working directory to the
 project root) and run:
 
 ```r

@@ -110,7 +110,7 @@ pfmt <- function(p) if (p < 0.001) "< 0.001" else paste("=", fmt(p, 3))
 ```
 
 The code used to download, prepare, and analyze the data is available at
-<https://github.com/pujithabobbili/paper2-asthma-pm25>.
+<https://github.com/pujithabobbili/multiple-regression-project>.
 
 # Abstract {.unnumbered}
 
@@ -612,15 +612,20 @@ short-term effects.
 
 # Statement on the use of LLM-based tools {.unnumbered}
 
-I used Claude, an LLM-based assistant from Anthropic, throughout this project.
-Claude helped me choose the dataset and research question and drafted my
-project proposal, which I then revised. For this report, Claude wrote the R
-code that downloads and prepares the data, fits and compares the models, and
-makes the tables and figures, and it wrote the first draft of every section of
-the text. I reviewed the code, ran it myself, checked the results, and edited
-the text. The analysis choices, such as logging poverty and clustering standard
-errors by county, came from Claude's analysis of the data and were checked by
-me. I am responsible for the final content.
+A large language model (Claude, by Anthropic) was used in preparing this
+project, with my instructor's permission. It helped choose the CalEnviroScreen
+4.0 dataset and refine the research question, and it drafted my project
+proposal, which I revised. It wrote the R code that downloads and prepares the
+data, fits and compares the regression models, and makes the tables and
+figures; I reviewed this code and ran it myself. It also ran the model checks
+that led to logging poverty and clustering standard errors by county, and it
+drafted every section of the report, which I reviewed and edited, along with
+formatting the tables and figures and proofreading. Every number in the report
+is computed directly from the fitted models when the report is rendered, not
+typed in by hand, and the references were checked against the published
+records. I am responsible for the accuracy, interpretation, and final
+presentation of the submitted work. No other external tools or collaborators
+contributed.
 
 \newpage
 
