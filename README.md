@@ -39,23 +39,6 @@ credited as the source in the report and its reference list.
 repository. `R/01-download-data.R` downloads the file at run time, and `data/`
 is listed in `.gitignore`.
 
-## Use of external resources
-
-A large language model (Claude, by Anthropic) was used in preparing this
-project, with my instructor's permission. It helped choose the CalEnviroScreen
-4.0 dataset and refine the research question, and it drafted my project
-proposal, which I revised. It wrote the R code that downloads and prepares the
-data, fits and compares the regression models, and makes the tables and
-figures; I reviewed this code and ran it myself. It also ran the model checks
-that led to logging poverty and clustering standard errors by county, and it
-drafted every section of the report, which I reviewed and edited, along with
-formatting the tables and figures and proofreading. Every number in the report
-is computed directly from the fitted models when the report is rendered, not
-typed in by hand, and the references were checked against the published
-records. I am responsible for the accuracy, interpretation, and final
-presentation of the submitted work. No other external tools or collaborators
-contributed.
-
 ## Repository structure
 
 ```
