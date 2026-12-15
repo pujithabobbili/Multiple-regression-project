@@ -23,6 +23,15 @@ format:
         \renewcommand{\bottomfraction}{0.8}
         \renewcommand{\textfraction}{0.1}
         \renewcommand{\floatpagefraction}{0.8}
+        % Start a new page if fewer than #1 lines remain (as in needspace),
+        % so a table is never split from its caption.
+        \makeatletter
+        \newcommand{\needlines}[1]{\par\penalty-100\begingroup
+          \setlength{\dimen@}{#1\baselineskip}\dimen@ii\pagegoal
+          \advance\dimen@ii-\pagetotal
+          \ifdim\dimen@>\dimen@ii\ifdim\dimen@ii>\z@\vfil\fi
+          \penalty-\@M\fi\endgroup}
+        \makeatother
 bibliography: references.bib
 link-citations: true
 ---
@@ -237,6 +246,10 @@ key feature of PM2.5: it changes slowly over space, and `r fmt(100 * share_pm, 0
 between counties, compared with `r fmt(100 * share_asthma, 0)`% for log asthma.
 @fig-scatter shows the raw relationships.
 
+```{=latex}
+\needlines{12}
+```
+
 ```{r}
 #| label: tbl-summary
 #| tbl-cap: "Summary statistics for the 7,960 census tracts analyzed. Asthma is the age-adjusted rate of asthma emergency department visits per 10,000 population; PM2.5 is the average yearly concentration in micrograms per cubic meter; poverty is the percent living in poverty, defined as below double the federal poverty level. Asthma and poverty have right-skewed distributions, with means greater than medians."
@@ -356,6 +369,10 @@ standard errors, but the test that allows for county grouping
 (@sec-inference) gives $p$ `r pfmt(int_row$cluster_p)`. Because the evidence
 for the interaction disappears once grouping is accounted for, and the gain in
 adjusted $R^2$ is tiny, I kept the simpler final model.
+
+```{=latex}
+\needlines{11}
+```
 
 ```{r}
 #| label: tbl-models
@@ -484,6 +501,10 @@ $$\widehat{\log(Y_i)} = `r fmt(coef(final)[1], 3)` +
 and @tbl-final gives the estimates with county-clustered standard errors. The
 model explains `r fmt(100 * summary(final)$r.squared, 0)`% of the variation in
 log asthma rates across tracts.
+
+```{=latex}
+\needlines{12}
+```
 
 ```{r}
 #| label: tbl-final
