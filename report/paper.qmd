@@ -374,14 +374,15 @@ kable(models_table, booktabs = TRUE, row.names = FALSE,
 
 ## Inference and hypothesis test {#sec-inference}
 
-The main question is answered by testing $H_0\colon \beta_1 = 0$ against
-$H_1\colon \beta_1 \neq 0$ with the statistic
-$t = \hat\beta_1 / \text{SE}(\hat\beta_1)$, where $\text{SE}(\hat\beta_1)$ is the
-standard error of the estimated slope. The usual standard error assumes that
-every tract's error is independent of every other's. That is not realistic
-here: tracts in the same county share an air basin, weather, hospitals, and
-reporting practices, and `r fmt(100 * share_pm, 0)`% of the variation in PM2.5
-is between counties. I therefore used standard errors clustered by county
+The key to answering the main question involves the hypothesis test of
+$H_0\colon \beta_1 = 0$ versus $H_1\colon \beta_1 \neq 0$, using the test
+statistic $t = \hat\beta_1 / \text{SE}(\hat\beta_1)$, where
+$\text{SE}(\hat\beta_1)$ is the standard error of the estimated coefficient of
+PM2.5. The standard assumption underlying the standard error is that each
+tract's error is unrelated to any other tract's error. This does not hold for
+our data, as tracts from the same county have a common air basin, weather
+conditions, hospitals, and practices in reporting, and
+`r fmt(100 * share_pm, 0)`% of the PM2.5 variance is between counties. I therefore used standard errors clustered by county
 [@cameron2015practitioner; @zeileis2020sandwich]. These allow errors to be
 correlated within a county and to have unequal variances, and treat the
 `r n_counties` counties, rather than the `r fmt(n_used, 0)` tracts, as the
@@ -420,14 +421,14 @@ d3 <- ggplot(binned, aes(mean_x, mean_resid, colour = Model, shape = Model)) +
 (d1 + d2) / d3
 ```
 
-**Linearity.** After logging poverty, the mean residual within each tenth of
-poverty stays close to zero, and the residuals show no clear curve against
-fitted values. For PM2.5, a squared term adds nothing ($p$
-`r pfmt(quad_pm_p)`), so a straight-line term is reasonable. The mean residuals
-do jump between neighboring tenths of PM2.5 (from
-`r fmt(min(binned_pm$mean_resid), 2)` to `r fmt(max(binned_pm$mean_resid), 2)`),
-because tracts in the same region share conditions the model does not include.
-This is the same dependence discussed under independence.
+**Linearity.** Following the log transformation of poverty, the average
+residual remains close to zero within each tenth of poverty, and the residuals
+do not exhibit any pattern based on the fitted values. In the case of PM2.5,
+the addition of a squared term does not help ($p$ `r pfmt(quad_pm_p)`). Thus,
+the inclusion of a linear term is justified. Average residuals do vary across
+neighboring tenths of PM2.5 (`r fmt(min(binned_pm$mean_resid), 2)` to
+`r fmt(max(binned_pm$mean_resid), 2)`), as tracts that lie near each other
+share similar conditions that are not captured by the model.
 
 **Independence.** This assumption fails within counties, as described above.
 The clustered standard errors are `r fmt(se_ratio, 1)` times larger than the
@@ -451,13 +452,13 @@ confidence intervals do not depend much on normality.
 
 ## Limitations
 
-The data describe tracts, not people, so the results cannot be read as the
-effect of PM2.5 on any individual's asthma [@robinson1950ecological]. The
-design is cross-sectional and observational: tracts with more PM2.5 also differ
-in climate, housing, smoking, and access to care, and the model adjusts only
-for poverty. PM2.5 and poverty are both estimated with error, which tends to
-weaken estimated associations. Finally, clustering by county allows for
-dependence within counties but not between neighboring counties.
+These statistics do not describe individuals; therefore, the conclusions that
+we can draw from them do not apply to the effects of PM2.5 on any individual's
+asthma [@robinson1950ecological]. This research uses a cross-sectional and
+observational design, whereby tracts with high levels of PM2.5 also have
+different climates, housing, smoking habits, and access to medical services,
+while the model adjusts only for poverty. Both PM2.5 and poverty are measured
+imprecisely, and this tends to weaken the estimated associations.
 
 ## Software
 
@@ -527,16 +528,16 @@ PM2.5 (`r fmt(q_pm[1], 1)` to `r fmt(q_pm[2], 1)` $\mu$g/m$^3$) goes with about
 
 ## How poverty and grouping change the PM2.5 estimate
 
-@fig-pm shows how the answer to the first research question depends on two
-choices. Without poverty in the model, each $\mu$g/m$^3$ of PM2.5 goes with about
-`r fmt(pct_change(pm_only_row$estimate), 1)`% more asthma visits. Adding
-poverty cuts this to `r fmt(pct_change(pm_row$estimate), 1)`%, so most of the
-raw PM2.5 association goes along with poverty. With the usual standard errors,
-the remaining association still looks clearly positive ($p$
-`r pfmt(pm_row$usual_p)`). Once tracts in the same county are allowed to share
-conditions, the interval becomes about `r fmt(se_ratio, 0)` times wider and
-includes zero. Because PM2.5 varies mostly between counties, the data contain
-far less independent information about it than the number of tracts suggests.
+@fig-pm illustrates how the PM2.5 estimate, which answers the first research
+question, depends on two decisions. In the absence of poverty, each additional
+$\mu$g/m$^3$ of PM2.5 is associated with an increase of
+`r fmt(pct_change(pm_only_row$estimate), 1)`% in asthma visits. The addition of
+poverty reduces this percentage to `r fmt(pct_change(pm_row$estimate), 1)`%,
+meaning that most of the raw relationship between PM2.5 and asthma visits goes
+along with poverty. Using the regular standard error, the remaining
+relationship is significant ($p$ `r pfmt(pm_row$usual_p)`). When tracts in the
+same county are allowed to be correlated, the interval becomes approximately
+`r fmt(se_ratio, 0)` times wider and includes zero.
 
 ```{r}
 #| label: fig-pm
