@@ -197,33 +197,32 @@ using three of its indicators and the county each tract belongs to.
 
 ## Variables
 
-- **Asthma** (response): the age-adjusted rate of asthma ED visits per 10,000
-  people. Age adjustment makes tracts with older or younger populations
-  comparable. In CalEnviroScreen 4.0 this indicator averages visits over
-  2015--2017 [@august2021calenviroscreen].
-- **PM2.5** (main predictor): the annual mean concentration of fine particles
-  in micrograms per cubic meter ($\mu$g/m$^3$), averaged over 2015--2017. OEHHA
-  estimates it from air monitors combined with satellite data, so tracts far
-  from a monitor carry more measurement error.
-- **Poverty** (adjustment variable): the percent of people living below twice
-  the federal poverty level, from the American Community Survey 2015--2019
-  estimates. Survey estimates are less precise in tracts with few people.
-- **County**: used to group tracts when measuring uncertainty
+- **Asthma** (response): the age-adjusted number of ED visits for asthma per
+  10,000 residents. Age adjustment allows comparing tracts with younger and
+  older populations. In CalEnviroScreen 4.0, this indicator is calculated as an
+  average over 2015--2017 [@august2021calenviroscreen].
+- **PM2.5** (primary predictor): the annual average concentration of fine
+  particles in $\mu$g/m$^3$, averaged over 2015--2017. OEHHA estimates it based
+  on air monitors along with satellite data; therefore, tracts located away from
+  a monitor have higher measurement errors.
+- **Poverty** (control): the percent of people living below two times the
+  federal poverty level, based on American Community Survey (ACS) estimates for
+  2015--2019. ACS estimates are less accurate in tracts with small populations.
+- **County**: a grouping variable for the uncertainty calculation
   (@sec-methods).
 
-Because all three indicators are averages over several years, the analysis
-compares neighborhoods with each other; it does not follow how visits change
-when pollution changes from day to day.
+Since all indicators are based on multi-year averaging, the analysis focuses on
+the comparison of neighborhoods rather than on changes in visit rates over time.
 
-## Missing data and data characteristics
+## Missing data and data attributes
 
-Asthma rates are missing for `r miss_asthma` tracts and poverty for
-`r miss_poverty` tracts; PM2.5 has no missing values. Removing tracts with any
-missing value leaves `r fmt(n_used, 0)` tracts. The `r n_dropped` removed tracts
-are mostly tracts with very few residents (median population
-`r fmt(median(dropped_pop), 0)`), where OEHHA does not report rates, so their
-removal is unlikely to change the results. No asthma rate is zero, so the log
-of every rate exists.
+There are `r miss_asthma` missing tract-level asthma values and
+`r miss_poverty` missing tract-level poverty values, but there are no missing
+values for PM2.5. After deleting tracts with a missing value,
+`r fmt(n_used, 0)` tracts remain. The `r n_dropped` deleted tracts are mostly
+tracts with a very small number of people (median population
+`r fmt(median(dropped_pop), 0)`), so their removal is unlikely to change the
+results. No asthma rate is zero, so the log of every rate exists.
 
 @tbl-summary summarizes the three variables. Asthma ED rates vary widely and
 have a long upper tail: a few tracts have rates several times the median
@@ -240,7 +239,7 @@ between counties, compared with `r fmt(100 * share_asthma, 0)`% for log asthma.
 
 ```{r}
 #| label: tbl-summary
-#| tbl-cap: "Summary statistics for the 7,960 census tracts used in the analysis. Asthma is age-adjusted emergency department visits per 10,000 people; PM2.5 is the annual mean in micrograms per cubic meter; poverty is the percent of people below twice the federal poverty level. Asthma and poverty are right-skewed, with means above their medians."
+#| tbl-cap: "Summary statistics for the 7,960 census tracts analyzed. Asthma is the age-adjusted rate of asthma emergency department visits per 10,000 population; PM2.5 is the average yearly concentration in micrograms per cubic meter; poverty is the percent living in poverty, defined as below double the federal poverty level. Asthma and poverty have right-skewed distributions, with means greater than medians."
 describe <- function(x, label, digits = 1) {
   q <- quantile(x, c(0.25, 0.5, 0.75))
   data.frame(
@@ -321,12 +320,13 @@ $$\log(Y_i) = \beta_0 + \beta_1 x_i + \beta_2 \log(z_i) + \varepsilon_i,
 $\beta_0$ is the intercept. $\beta_1$ is the expected change in
 $\log(Y_i)$ for a 1 $\mu$g/m$^3$ increase in PM2.5 when poverty is held fixed; on the
 original scale, each extra $\mu$g/m$^3$ multiplies the expected asthma rate by
-$e^{\beta_1}$, a change of $100(e^{\beta_1} - 1)$ percent. $\beta_2$ is an
-elasticity: a 1% increase in poverty goes with about a $\beta_2$% increase in
-the asthma rate, and doubling poverty multiplies the rate by $2^{\beta_2}$.
-$\varepsilon_i$ is the part of tract $i$'s log asthma rate that the model does
-not explain, assumed to average zero with constant variance $\sigma^2$. I
-estimated $\beta_0$, $\beta_1$, and $\beta_2$ by ordinary least squares, giving
+$e^{\beta_1}$, a change of $100(e^{\beta_1} - 1)$ percent. $\beta_2$ is the
+elasticity: a 1% change in the poverty rate corresponds to about a $\beta_2$%
+change in the asthma rate, and doubling the poverty rate multiplies the asthma
+rate by $2^{\beta_2}$. $\varepsilon_i$ is the difference between the log asthma
+rate of tract $i$ and the prediction of the regression equation; it averages
+out to zero and has constant variance $\sigma^2$. $\beta_0$, $\beta_1$, and
+$\beta_2$ were estimated using the ordinary least squares method, giving the
 estimates $\hat\beta_0$, $\hat\beta_1$, and $\hat\beta_2$.
 
 The model goes beyond simple linear regression in two ways. It has two
@@ -336,11 +336,12 @@ the log of poverty for the reason given in @sec-selection.
 
 ## Model selection {#sec-selection}
 
-I compared three candidate models (@tbl-models). The *proposal* model uses
-poverty without a log, as in my project proposal. The *final* model logs
-poverty. The *interaction* model adds a term $\beta_3\, x_i \log(z_i)$ to the
-final model, which lets the PM2.5 association change with poverty and answers
-the second research question.
+Three possible models were considered (see @tbl-models). The *proposal* model
+includes the poverty variable without a log, as in the project proposal. The
+*final* model uses the log transformation of the poverty variable. The
+*interaction* model adds one more term, $\beta_3\, x_i \log(z_i)$, to the final
+model, allowing for an interaction between PM2.5 and poverty; this answers the
+second research question.
 
 The proposal model fits the shape of the poverty relationship poorly. Its
 residuals run below zero for the poorest and richest tracts and above zero in
@@ -378,11 +379,11 @@ The key to answering the main question involves the hypothesis test of
 $H_0\colon \beta_1 = 0$ versus $H_1\colon \beta_1 \neq 0$, using the test
 statistic $t = \hat\beta_1 / \text{SE}(\hat\beta_1)$, where
 $\text{SE}(\hat\beta_1)$ is the standard error of the estimated coefficient of
-PM2.5. The standard assumption underlying the standard error is that each
-tract's error is unrelated to any other tract's error. This does not hold for
-our data, as tracts from the same county have a common air basin, weather
-conditions, hospitals, and practices in reporting, and
-`r fmt(100 * share_pm, 0)`% of the PM2.5 variance is between counties. I therefore used standard errors clustered by county
+PM2.5. The usual standard errors assume that the error term for one tract has no
+relation to the error term of another tract. However, this is not the case
+with our data, because all tracts within one county share an air basin,
+weather, hospitals, and reporting methods, and `r fmt(100 * share_pm, 0)`% of
+the variation in PM2.5 is between counties. I therefore used standard errors clustered by county
 [@cameron2015practitioner; @zeileis2020sandwich]. These allow errors to be
 correlated within a county and to have unequal variances, and treat the
 `r n_counties` counties, rather than the `r fmt(n_used, 0)` tracts, as the
