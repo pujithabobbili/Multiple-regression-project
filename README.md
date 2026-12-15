@@ -4,7 +4,7 @@ A multiple regression study of asthma emergency department (ED) visits across
 California census tracts, prepared for MATH 261A (Regression Theory) Paper 2.
 
 - **Author:** Pujitha Bobbili
-- **Date of submission:** December 15, 2026
+- **Date of submission:** December 14, 2026
 
 ## Research question
 
