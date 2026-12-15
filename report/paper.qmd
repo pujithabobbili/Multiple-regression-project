@@ -146,31 +146,38 @@ used here, to decide which communities receive money to reduce pollution
 There is good evidence that short-term rises in fine particles (PM2.5) are
 followed by more asthma ED visits. Meta-analyses of studies that follow one
 city over many days find small but consistent increases in asthma visits on
-high-pollution days [@zheng2015association; @orellano2017effect]. Poverty is
-also linked to worse asthma control, through crowded or poor housing, stress,
-and less regular medical care [@kopel2014social]. Earlier work with
-CalEnviroScreen showed that pollution and social disadvantage pile up in the
-same parts of the state [@cushing2015racial]. What is less clear is how strong
-the link between long-term PM2.5 and asthma ED visits is when neighborhoods are
-compared across the whole state and poverty is taken into account.
+high-pollution days [@zheng2015association; @orellano2017effect]. Moreover,
+poverty has been associated with inadequate management of asthma due to factors
+such as crowding and poor living conditions, stress, and reduced frequency of
+visits to physicians [@kopel2014social]. Prior research using CalEnviroScreen
+revealed that pollution and social vulnerability concentrate in similar
+locations within the state [@cushing2015racial]. The question that remains
+unanswered at the moment is what degree of association exists between
+long-term exposure to PM2.5 and ED visits for asthma on the state-wide level,
+considering poverty.
 
-This paper asks two questions. First, do California census tracts with higher
-PM2.5 have higher asthma ED visit rates when their poverty levels are similar?
-Second, is that association stronger in poorer tracts? I fitted multiple linear
-regression models to `r fmt(n_used, 0)` tracts, with the log of the asthma ED
-visit rate as the response and PM2.5 and poverty as predictors, and I compared
-this model with one that lets the PM2.5 association change with poverty.
-Because tracts in the same county share air basins and health care systems, I
-also measured uncertainty in a way that allows for that.
+This paper asks two questions. First, are there higher asthma ED visit rates
+in California census tracts with higher PM2.5 concentrations than in tracts
+with similar poverty levels but lower PM2.5? Second, does this relationship
+become more pronounced in poorer tracts? I ran multiple linear regression
+models with `r fmt(n_used, 0)` census tracts, the log of asthma ED visit rates
+as the outcome variable and PM2.5 and poverty as predictors, while comparing
+this model to one where the relationship between PM2.5 and asthma ED visits
+varies by poverty. Because census tracts in the same counties experience the
+same air basins and health care systems, I also accounted for this shared
+uncertainty.
 
-Poverty turned out to be by far the stronger predictor: doubling a tract's
-poverty rate went with about `r fmt(pct_change(pov_row$estimate, log(2)), 0)`%
-more asthma visits. On its own, PM2.5 seems strongly linked to asthma, but most
-of that link disappears once poverty is included, and the remaining association
-of about `r fmt(pct_change(pm_row$estimate), 1)`% per microgram is not clearly
-different from zero. These results do not show that PM2.5 is harmless; they
-show that neighborhood-level comparisons like this one cannot separate its role
-from the many things that differ between counties. @sec-data describes the
+It turned out that poverty was by far the stronger factor: doubling a tract's
+poverty rate corresponded to roughly
+`r fmt(pct_change(pov_row$estimate, log(2)), 0)`% additional visits for asthma.
+While PM2.5 in isolation appears to be highly associated with asthma, most of
+this association dissolves after poverty is taken into account, and the
+residual association of around `r fmt(pct_change(pm_row$estimate), 1)`% per
+microgram is indistinguishable from zero. The results presented here certainly
+do not mean that PM2.5 is innocuous; rather, they show that comparisons between
+neighborhoods, such as those used here, are simply incapable of disentangling
+its effects from many other differences that exist between counties.
+@sec-data describes the
 data, @sec-methods explains the models and checks, @sec-results presents the
 results, and @sec-discussion discusses limits and next steps.
 
@@ -178,14 +185,15 @@ results, and @sec-discussion discusses limits and next steps.
 
 ## Source and observational units
 
-The data come from CalEnviroScreen 4.0, released in October 2021 by
-California's Office of Environmental Health Hazard Assessment (OEHHA)
-[@august2021calenviroscreen]. I downloaded the results spreadsheet from the
-California Open Data Portal [@oehha2021data]. Each row is one 2010 census
-tract, a small area that usually holds a few thousand people; the file has
-`r fmt(n_all, 0)` tracts in `r n_counties` counties. CalEnviroScreen combines
-data from many state and federal sources into one score per tract. I use three
-of its indicators and the county each tract belongs to.
+The data are from CalEnviroScreen 4.0, which was published in October 2021 by
+the California Office of Environmental Health Hazard Assessment (OEHHA)
+[@august2021calenviroscreen]. The results spreadsheet was obtained from the
+California Open Data Portal [@oehha2021data]. Each row represents one census
+tract, which is a relatively small unit, consisting usually of several
+thousand residents; there are `r fmt(n_all, 0)` tracts in `r n_counties`
+counties in this file. CalEnviroScreen calculates scores based on information
+gathered from numerous sources into one indicator for each census tract. I am
+using three of its indicators and the county each tract belongs to.
 
 ## Variables
 
